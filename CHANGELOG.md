@@ -8,6 +8,12 @@ pushing the tag tests, publishes and deploys it to du7 (`deploy/README.md`).
 
 ## [Unreleased]
 
+### Fixed
+
+- A trusted plugin can prepare its own gated confirmation immediately after planning,
+  without relying on the model to make another call. External result fields cannot
+  request confirmation and plugins cannot prepare another plugin's action.
+
 ## [0.5.0] - 2026-12-17
 
 ### Added

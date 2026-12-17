@@ -296,6 +296,10 @@ async def run_agent(registry: Registry, history: list[dict],
                 result = {"error": str(e)}
             history.append({"role": "tool",
                             "content": json.dumps(result, default=str)[:12000]})
+            confirmation = registry.confirmation_for(name, args, result)
+            if confirmation:
+                target, values = confirmation
+                return "", PendingAction(target, values, registry.describe(target, values))
             if isinstance(result, dict) and result.get("final"):
                 # the tool says this request is settled (e.g. "nobody by that name"):
                 # small models ignore "don't call again" in the payload and improvise
