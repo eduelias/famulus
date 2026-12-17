@@ -8,6 +8,22 @@ pushing the tag tests, publishes and deploys it to du7 (`deploy/README.md`).
 
 ## [Unreleased]
 
+### Added
+
+- Exact-action owner confirmation context for plugins that require execution-boundary
+  approval. The authenticated YES handler scopes it to the pending tool and arguments.
+- Reserve the `arr` operations domain for the owner, including when grants are configured.
+
+### Fixed
+
+- A single allowed specialist receives its persona and context even below the router's
+  tool-count threshold.
+- An explicit no-tools routing decision omits the tool catalog; only routing failures
+  retain the previous specialist as fallback.
+- Non-owner senders cannot execute pending gated actions by confirming them themselves.
+- Confirmed tool results are retained in conversation history, and unverified changes
+  are reported as "Not verified" rather than "Done".
+
 ## [0.4.0] - 2026-11-16
 
 ### Added

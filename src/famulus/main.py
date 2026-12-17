@@ -140,8 +140,17 @@ async def _handle(msg: dict, name: str = "") -> None:
         action = pending.pop(sender)
         if text.lower() in config.CONFIRM_WORDS:
             try:
-                result = registry.execute(action.tool, action.args)
-                await wa.send_text(sender, f"Done: {result}")
+                with context.confirmed_action(action.tool, action.args):
+                    result = registry.execute(action.tool, action.args)
+                prefix = "Done"
+                if isinstance(result, dict) and result.get("status") == "not_verified":
+                    prefix = "Not verified"
+                reply = f"{prefix}: {result}"
+                history = histories.setdefault(
+                    sender, [{"role": "system", "content": config.SYSTEM_PROMPT}])
+                history.append({"role": "tool", "content": str(result)[:12000]})
+                history.append({"role": "assistant", "content": reply})
+                await wa.send_text(sender, reply)
             except Exception as e:
                 await wa.send_text(sender, f"Failed: {e}")
         elif text.lower() in config.CANCEL_WORDS:
