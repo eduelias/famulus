@@ -8,6 +8,8 @@ pushing the tag tests, publishes and deploys it to du7 (`deploy/README.md`).
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-18
+
 ### Fixed
 
 - The webhook now answers Meta immediately and handles the message in the background, one
@@ -98,7 +100,8 @@ pushing the tag tests, publishes and deploys it to du7 (`deploy/README.md`).
 - A turn that failed mid-way (no LLM backend, or any agent error) left its half-finished
   tool rounds in the conversation history; the whole turn is dropped now.
 
-[Unreleased]: https://github.com/eduelias/famulus/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/eduelias/famulus/compare/v0.7.1...HEAD
+[0.7.1]: https://github.com/eduelias/famulus/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/eduelias/famulus/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/eduelias/famulus/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/eduelias/famulus/compare/v0.5.0...v0.5.1
