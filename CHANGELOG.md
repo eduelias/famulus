@@ -8,6 +8,18 @@ pushing the tag tests, publishes and deploys it to du7 (`deploy/README.md`).
 
 ## [Unreleased]
 
+### Added
+
+- OpenAI-compatible backends (Strata, llama.cpp server): list a backend's URL in
+  `LLM_OPENAI_URLS` and famulus talks `/v1/chat/completions` to it, with `LLM_OPENAI_KEY` as
+  bearer token. Unlisted backends stay Ollama, so nothing changes without the setting.
+- Photos: "me" / "eu" / "ik" in a photo request means the asking user, resolved through
+  `FAMULUS_FAMILY_NAMES`.
+
+### Fixed
+
+- A tool call the model wrote as plain text no longer reaches WhatsApp.
+
 ## [0.4.0] - 2026-11-16
 
 ### Added
