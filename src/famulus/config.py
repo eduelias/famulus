@@ -168,6 +168,7 @@ ROUTER_MIN_TOOLS = int(os.environ.get("FAMULUS_ROUTER_MIN_TOOLS", "18"))
 # Debug: log each turn's incoming text, the tools it called, and the reply, so a
 # conversation can be inspected in the container logs. Off by default (it logs
 # message content); enable with FAMULUS_LOG_CONVERSATIONS=true while debugging.
+# It also appends every full turn, tool results included, to DATA_DIR/turns.jsonl.
 LOG_CONVERSATIONS = os.environ.get("FAMULUS_LOG_CONVERSATIONS", "").lower() in (
     "1", "true", "yes", "on")
 

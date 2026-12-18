@@ -8,6 +8,18 @@ pushing the tag tests, publishes and deploys it to du7 (`deploy/README.md`).
 
 ## [Unreleased]
 
+### Added
+
+- Full-turn log: while `FAMULUS_LOG_CONVERSATIONS` is on, every turn is appended to
+  `DATA_DIR/turns.jsonl` with its tool calls and tool results, failed turns included.
+
+### Fixed
+
+- A reply that only announces a lookup ("Let me check…") or writes its tool call as text
+  is sent back to the model once for the real call, instead of reaching the user.
+- The conversation history now holds the reply the user was actually sent, so a turn
+  that ran out of tool rounds no longer leaves a dangling call for the next question.
+
 ## [0.6.0] - 2026-12-18
 
 ### Added

@@ -41,6 +41,14 @@ def _strip_tool_markup(text: str) -> tuple[str, bool]:
     return cleaned, found
 
 
+# "Let me check…" with no tool call: the user gets a promise and nothing after it.
+# shortcut: a short en/nl/pt opening-phrase match; replace with a classifier call if it misfires
+_ANNOUNCES = re.compile(
+    r"\W*(let me|i['’]?ll|i will|i['’]?m going to|ik ga|ik zal|laat me|even|vou|deixa eu|"
+    r"deixe-me)\b.{0,60}?\b(check|look|search|find out|verify|inspect|kijk|zoek|nakijk|"
+    r"control|verific|olhar|buscar|procur|checar|conferir)", re.IGNORECASE | re.DOTALL)
+
+
 class NoBackendAvailable(RuntimeError):
     """Every configured LLM backend failed to respond."""
 
@@ -267,7 +275,8 @@ async def _final_answer(history: list[dict], model_override: str, result: dict) 
     # a model still trying to call a tool here wraps the result in "let me try X
     # instead…" that will never happen — the tool's own message is the honest answer
     if tried_tool or not text:
-        return str(result.get("message", ""))
+        text = str(result.get("message", ""))
+    msg["content"] = text  # history holds what the user was sent
     return text
 
 
@@ -338,12 +347,22 @@ async def run_agent(registry: Registry, history: list[dict],
 
     history.append({"role": "user", "content": user_text})
     seen_calls: set[str] = set()
+    sent_back = False
     for _ in range(MAX_TOOL_ROUNDS):
         msg = await _chat(history, tools=tools, model_override=model_override)
         history.append(msg)
         calls = msg.get("tool_calls") or []
         if not calls:
-            return _strip_tool_markup(msg.get("content", ""))[0], None
+            text, tried_tool = _strip_tool_markup(msg.get("content", ""))
+            msg["content"] = text  # history holds what the user was sent, never raw markup
+            unfinished = tried_tool or (len(text) < 300 and _ANNOUNCES.match(text))
+            if tools and unfinished and not sent_back:
+                sent_back = True  # once: a model that cannot call the tool must not loop
+                history.append({"role": "system", "content": (
+                    "You announced a lookup but made no tool call, so nothing was checked. "
+                    "Make the tool call now, or answer with what you already know.")})
+                continue
+            return text, None
         for call in calls:
             name = call["function"]["name"]
             args = call["function"]["arguments"]
@@ -385,5 +404,6 @@ async def run_agent(registry: Registry, history: list[dict],
         "you could not verify.")})
     msg = await _chat(history, tools=None, model_override=model_override)
     history.append(msg)
-    return (_strip_tool_markup(msg.get("content") or "")[0] or
-            "I hit my tool-call limit for one message — try narrowing the request."), None
+    msg["content"] = (_strip_tool_markup(msg.get("content") or "")[0] or
+                      "I hit my tool-call limit for one message — try narrowing the request.")
+    return msg["content"], None

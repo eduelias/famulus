@@ -204,14 +204,16 @@ async def _handle(msg: dict, name: str = "") -> None:
     except llm.NoBackendAvailable as e:
         # don't leak a stack trace to WhatsApp; the owner can't act on it
         log.error("no LLM backend reachable: %s", e)
+        chatlog.write_turn(sender, text, "", None, history[turn_start:], "NoBackendAvailable")
         del history[turn_start:]  # the turn never finished; don't poison context
         await wa.send_text(
             sender,
             "⚠️ I can't reach my language model right now, so I couldn't answer "
             "that. Check that your LLM server is running, then try again.")
         return
-    except Exception:
+    except Exception as e:
         log.exception("agent error")
+        chatlog.write_turn(sender, text, "", None, history[turn_start:], type(e).__name__)
         del history[turn_start:]
         await wa.send_text(
             sender, "⚠️ Something went wrong handling that message. "
@@ -225,6 +227,8 @@ async def _handle(msg: dict, name: str = "") -> None:
         asyncio.get_running_loop().run_in_executor(
             None, chatlog.post, "out", sender,
             reply or (action.description if action else ""), calls)
+    chatlog.write_turn(sender, text, reply, action.tool if action else None,
+                       history[turn_start:])
     if action:
         pending[sender] = action
         await wa.send_text(

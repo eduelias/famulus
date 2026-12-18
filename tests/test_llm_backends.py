@@ -356,3 +356,79 @@ def test_default_is_ollama(monkeypatch):
     monkeypatch.setattr(config, "LLM_OPENAI_URLS", "")
     asyncio.run(llm._post_chat("http://strata:8080", "m", [], None))
     assert seen["url"].endswith("/api/chat")
+
+
+# ---- unfinished replies: announce-without-calling, textual calls, history ----
+
+def _lookup_registry():
+    from famulus.plugins import Registry
+    from famulus.plugins.base import BasePlugin, spec
+
+    class Lookup(BasePlugin):
+        name = "lookup"  # not "arr": that domain is owner-only
+        tools = [spec("arr_query", "look up", {"search": {"type": "string"}}, [])]
+
+        def execute(self, tool, args):
+            return {"items": [{"title": "Growing Up Fisher", "status": "downloading"}]}
+
+    return Registry([Lookup()])
+
+
+def _scripted(monkeypatch, replies):
+    """_chat answers with `replies` in order; returns the list of histories it saw."""
+    seen = []
+
+    async def fake_chat(messages, tools, model_override="", fmt=""):
+        seen.append([dict(m) for m in messages])
+        return dict(replies[len(seen) - 1])
+
+    monkeypatch.setattr(config, "ROUTER_ENABLED", False)
+    monkeypatch.setattr(llm, "_chat", fake_chat)
+    return seen
+
+
+_CALL = {"role": "assistant", "content": "", "tool_calls": [
+    {"function": {"name": "arr_query", "arguments": {"search": "fisher"}}}]}
+
+
+@pytest.mark.parametrize("unfinished", [
+    "Let me check the Sonarr history for Growing Up Fisher to see if it completed.",
+    "Ik ga even kijken in Sonarr.",
+    "Vou verificar no Sonarr.",
+    "Checking.\n<tool_call>\n<function=arr_query>\n<parameter=search>\nfisher\n</par",
+])
+def test_reply_that_only_announces_a_lookup_is_sent_back_for_the_real_call(monkeypatch,
+                                                                         unfinished):
+    seen = _scripted(monkeypatch, [{"role": "assistant", "content": unfinished}, _CALL,
+                                   {"role": "assistant", "content": "It is downloading."}])
+    history = []
+    reply, pending = asyncio.run(llm.run_agent(_lookup_registry(), history, "did it finish?"))
+    assert reply == "It is downloading." and pending is None
+    assert len(seen) == 3 and seen[1][-1]["role"] == "system"
+    assert "<tool_call>" not in str(history)
+
+
+def test_announcement_is_only_sent_back_once(monkeypatch):
+    seen = _scripted(monkeypatch, [{"role": "assistant", "content": "Let me check that."}] * 2)
+    reply, _ = asyncio.run(llm.run_agent(_lookup_registry(), [], "did it finish?"))
+    assert reply == "Let me check that." and len(seen) == 2
+
+
+def test_ordinary_answer_starting_with_let_me_is_not_sent_back(monkeypatch):
+    seen = _scripted(monkeypatch, [{"role": "assistant",
+                                    "content": "Let me know if you want another title."}])
+    reply, _ = asyncio.run(llm.run_agent(_lookup_registry(), [], "thanks"))
+    assert reply == "Let me know if you want another title." and len(seen) == 1
+
+
+def test_history_keeps_the_reply_the_user_was_sent_when_rounds_run_out(monkeypatch):
+    """The stored turn must not end in a dangling textual tool call the next turn resumes."""
+    calls = [{"role": "assistant", "content": "", "tool_calls": [
+        {"function": {"name": "arr_query", "arguments": {"search": f"q{i}"}}}]}
+        for i in range(llm.MAX_TOOL_ROUNDS)]
+    _scripted(monkeypatch, calls + [{"role": "assistant", "content": (
+        "The search jumped ahead. Let me look.\n<tool_call>\n<function=arr_query>\n<par")}])
+    history = []
+    reply, _ = asyncio.run(llm.run_agent(_lookup_registry(), history, "why only one episode?"))
+    assert reply == "The search jumped ahead. Let me look."
+    assert history[-1] == {"role": "assistant", "content": reply}

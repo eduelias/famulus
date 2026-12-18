@@ -14,6 +14,7 @@ import json
 import os
 import urllib.parse
 import urllib.request
+from datetime import datetime
 
 from . import config
 
@@ -47,3 +48,20 @@ def post(direction: str, user: str, text: str, tools: list | None = None) -> Non
         _send(f"{arrow} <{user}>{tail} {line[:_LINE]}")
         for i in range(_LINE, min(len(line), 3 * _LINE), _LINE):
             _send("  " + line[i:i + _LINE])
+
+
+def write_turn(user: str, text: str, reply: str, pending: str | None,
+               messages: list[dict], error: str = "") -> None:
+    """Append one whole turn (tool calls and results included) to DATA_DIR/turns.jsonl,
+    while FAMULUS_LOG_CONVERSATIONS is on. Best-effort; never breaks a reply."""
+    if not config.LOG_CONVERSATIONS:
+        return
+    record = {"ts": datetime.now().astimezone().isoformat(timespec="seconds"), "user": user,
+              "text": text, "reply": reply, "pending": pending, "error": error,
+              "messages": messages}
+    # shortcut: one ever-growing file (a few KB per turn); rotate when it gets large
+    with contextlib.suppress(Exception):
+        fd = os.open(os.path.join(config.DATA_DIR, "turns.jsonl"),
+                     os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+        with os.fdopen(fd, "a", encoding="utf-8") as f:
+            f.write(json.dumps(record, ensure_ascii=False, default=str) + "\n")
