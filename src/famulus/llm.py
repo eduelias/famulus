@@ -10,6 +10,7 @@ owner for confirmation and executes later.
 import asyncio
 import json
 import logging
+import re
 from dataclasses import dataclass
 
 import httpx
@@ -36,12 +37,62 @@ class PendingAction:
     description: str
 
 
+_THINK = re.compile(r"<think>.*?(?:</think>|\Z)", re.DOTALL)
+
+
+def _to_openai_messages(messages: list[dict]) -> list[dict]:
+    """Ollama-shaped history -> OpenAI: JSON-string arguments, call ids, tool_call_id."""
+    out, pending = [], []
+    for n, m in enumerate(messages):
+        m = dict(m)
+        if m.get("tool_calls"):
+            calls = []
+            for i, c in enumerate(m["tool_calls"]):
+                fn = dict(c["function"])
+                if not isinstance(fn.get("arguments"), str):
+                    fn["arguments"] = json.dumps(fn.get("arguments") or {})
+                cid = c.get("id") or f"call_{n}_{i}"
+                calls.append({"id": cid, "type": "function", "function": fn})
+                pending.append(cid)
+            m["tool_calls"] = calls
+            m["content"] = m.get("content") or ""
+        elif m.get("role") == "tool" and pending and "tool_call_id" not in m:
+            m["tool_call_id"] = pending.pop(0)
+        out.append(m)
+    return out
+
+
+async def _post_openai(url: str, model: str, messages: list[dict],
+                       tools: list[dict] | None, fmt: str, limits: httpx.Timeout) -> dict:
+    # num_ctx and keep_alive have no equivalent here: the server fixes them at start-up
+    body = {"model": model, "messages": _to_openai_messages(messages), "stream": False,
+            "chat_template_kwargs": {"enable_thinking": False},
+            **({"tools": tools} if tools else {}),
+            **({"response_format": {"type": "json_object"}} if fmt == "json" else {})}
+    headers = {"Authorization": f"Bearer {config.LLM_OPENAI_KEY}"} if config.LLM_OPENAI_KEY else {}
+    async with httpx.AsyncClient(timeout=limits) as client:
+        r = await client.post(f"{url}/v1/chat/completions", json=body, headers=headers)
+        r.raise_for_status()
+        msg = r.json()["choices"][0]["message"]
+    out = {"role": "assistant", "content": _THINK.sub("", msg.get("content") or "").strip()}
+    if msg.get("tool_calls"):
+        out["tool_calls"] = [
+            {"id": c.get("id"), "function": {"name": c["function"]["name"],
+             "arguments": json.loads(c["function"].get("arguments") or "{}")
+             if isinstance(c["function"].get("arguments"), str)
+             else c["function"].get("arguments") or {}}}
+            for c in msg["tool_calls"]]
+    return out
+
+
 async def _post_chat(url: str, model: str, messages: list[dict],
                      tools: list[dict] | None, fmt: str = "") -> dict:
     # short connect timeout so failover is fast when a host is asleep and
     # silently drops packets (a refused port fails instantly; a dropped one
     # would otherwise hang for the full read timeout)
     limits = httpx.Timeout(config.LLM_TIMEOUT, connect=config.LLM_CONNECT_TIMEOUT)
+    if config.is_openai_backend(url):
+        return await _post_openai(url, model, messages, tools, fmt, limits)
     async with httpx.AsyncClient(timeout=limits) as client:
         r = await client.post(
             f"{url}/api/chat",
