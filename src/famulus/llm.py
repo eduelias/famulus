@@ -235,6 +235,10 @@ async def _route(registry: Registry, user_text: str, allowed: set[str] | None = 
     names = data.get("plugins") if isinstance(data, dict) else data
     if not isinstance(names, list):
         return None
+    if not names:
+        return []  # an explicit no-tools decision is not a router failure
+    if not all(isinstance(n, str) for n in names):
+        return None
     # small models often return tool names instead of the category — resolve
     # either form back to the owning plugin. Preserve order: the first is the
     # primary domain (drives the persona), the rest add their tools.
@@ -295,7 +299,7 @@ async def run_agent(registry: Registry, history: list[dict],
                               recent=recent_context(history),
                               current_primary=was if was in allowed else "")
         sel = [p for p in (chosen or []) if p in allowed]
-        if not sel and was in allowed:
+        if chosen is None and was in allowed:
             sel = [was]  # sticky: keep the active specialist on an ambiguous turn
         if sel:
             primary = sel[0]
@@ -305,6 +309,11 @@ async def run_agent(registry: Registry, history: list[dict],
             _last_primary[user] = primary
             log.info("router: primary=%s (was %s) tools=%d/%d", primary, was or "-",
                      len(tools), len(registry.tools_for(allowed)))
+        elif chosen == []:
+            tools = []
+            _last_primary.pop(user, None)
+    elif len(allowed) == 1:
+        primary = next(iter(allowed))
 
     # compose this turn's system prompt: safety base + primary persona + its memory,
     # and answer on the persona's preferred model if it declares one.
@@ -358,6 +367,10 @@ async def run_agent(registry: Registry, history: list[dict],
                 result = {"error": str(e)}
             history.append({"role": "tool",
                             "content": json.dumps(result, default=str)[:12000]})
+            confirmation = registry.confirmation_for(name, args, result)
+            if confirmation:
+                target, values = confirmation
+                return "", PendingAction(target, values, registry.describe(target, values))
             if isinstance(result, dict) and result.get("final"):
                 # the tool says this request is settled (e.g. "nobody by that name"):
                 # small models ignore "don't call again" in the payload and improvise

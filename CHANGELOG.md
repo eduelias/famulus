@@ -20,6 +20,32 @@ pushing the tag tests, publishes and deploys it to du7 (`deploy/README.md`).
 
 - A tool call the model wrote as plain text no longer reaches WhatsApp.
 
+## [0.5.1] - 2026-12-17
+
+### Fixed
+
+- A trusted plugin can prepare its own gated confirmation immediately after planning,
+  without relying on the model to make another call. External result fields cannot
+  request confirmation and plugins cannot prepare another plugin's action.
+
+## [0.5.0] - 2026-12-17
+
+### Added
+
+- Exact-action owner confirmation context for plugins that require execution-boundary
+  approval. The authenticated YES handler scopes it to the pending tool and arguments.
+- Reserve the `arr` operations domain for the owner, including when grants are configured.
+
+### Fixed
+
+- A single allowed specialist receives its persona and context even below the router's
+  tool-count threshold.
+- An explicit no-tools routing decision omits the tool catalog; only routing failures
+  retain the previous specialist as fallback.
+- Non-owner senders cannot execute pending gated actions by confirming them themselves.
+- Confirmed tool results are retained in conversation history, and unverified changes
+  are reported as "Not verified" rather than "Done".
+
 ## [0.4.0] - 2026-11-16
 
 ### Added
@@ -47,6 +73,8 @@ pushing the tag tests, publishes and deploys it to du7 (`deploy/README.md`).
 - A turn that failed mid-way (no LLM backend, or any agent error) left its half-finished
   tool rounds in the conversation history; the whole turn is dropped now.
 
-[Unreleased]: https://github.com/eduelias/famulus/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/eduelias/famulus/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/eduelias/famulus/compare/v0.5.0...v0.5.1
+[0.5.0]: https://github.com/eduelias/famulus/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/eduelias/famulus/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/eduelias/famulus/releases/tag/v0.3.0

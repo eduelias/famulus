@@ -59,7 +59,7 @@ def test_route_drops_unknown_and_empty(monkeypatch):
     async def empty(messages, tools=None, model_override="", fmt=""):
         return {"content": '{"plugins": []}'}
     monkeypatch.setattr(llm, "_chat", empty)
-    assert asyncio.run(llm._route(r, "hello there")) is None
+    assert asyncio.run(llm._route(r, "hello there")) == []
 
 
 def test_route_survives_bad_json(monkeypatch):
@@ -256,17 +256,17 @@ def test_sticky_primary_on_ambiguous_followup(monkeypatch):
 
     async def fake_chat(messages, tools=None, model_override="", fmt=""):
         if fmt == "json":
-            # first message routes to tutor; the ambiguous follow-up routes to nothing
+            # first message routes to tutor; routing fails on the follow-up
             if "leer me" in messages[-1]["content"].lower():
                 return {"content": '{"plugins": ["tutor"]}'}
-            return {"content": '{"plugins": []}'}
+            return {"content": 'invalid JSON'}
         return {"content": "ok"}
 
     monkeypatch.setattr(llm, "_chat", fake_chat)
     hist = [{"role": "system", "content": "base"}]
     asyncio.run(llm.run_agent(r, hist, "leer me Nederlands"))
     assert llm._last_primary["u1"] == "tutor"
-    # ambiguous "ja" -> router returns [] -> stays tutor (sticky)
+    # ambiguous "ja" -> router fails -> stays tutor (sticky)
     asyncio.run(llm.run_agent(r, hist, "ja"))
     assert llm._last_primary["u1"] == "tutor"
     assert "Dutch tutor" in hist[0]["content"]        # tutor persona still active

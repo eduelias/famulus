@@ -86,6 +86,19 @@ class Registry:
     def plugin_of(self, tool: str) -> str:
         return self._owner(tool).name
 
+    def confirmation_for(self, tool: str, args: dict, result):
+        """Trusted plugin hook, never interpreted from external tool-result fields."""
+        plugin = self._owner(tool)
+        hook = getattr(plugin, "confirmation_for", None)
+        proposed = hook(tool, args, result) if callable(hook) else None
+        if proposed is None:
+            return None
+        name, values = proposed
+        if self._owner(name) is not plugin or not isinstance(values, dict) \
+                or not plugin.is_gated(name, values):
+            raise ValueError("plugin proposed an invalid confirmation")
+        return name, values
+
     def persona_of(self, name: str) -> str:
         p = self.plugins.get(name)
         return getattr(p, "persona", "") or "" if p else ""
