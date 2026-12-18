@@ -225,3 +225,134 @@ def test_final_answer_uses_tool_message_when_model_tries_another_call(monkeypatc
     monkeypatch.setattr(llm, "_chat", fake_chat)
     reply, pending = asyncio.run(llm.run_agent(reg, [], "picture of me"))
     assert reply == "Nobody named 'Rian' is tagged." and pending is None
+
+# ---- OpenAI-compatible backends (Strata) ----
+
+def _openai(monkeypatch, handler, key=""):
+    """Route _post_chat's HTTP through `handler`; the URL is marked OpenAI-style."""
+    import httpx
+    real = httpx.AsyncClient
+    monkeypatch.setattr(config, "LLM_OPENAI_URLS", "http://strata:8080")
+    monkeypatch.setattr(config, "LLM_OPENAI_KEY", key)
+    monkeypatch.setattr(llm.httpx, "AsyncClient", lambda **kw: real(
+        transport=httpx.MockTransport(handler), **kw))
+
+
+def _ok(content="hi", tool_calls=None):
+    msg = {"role": "assistant", "content": content}
+    if tool_calls:
+        msg["tool_calls"] = tool_calls
+    return {"choices": [{"message": msg}]}
+
+
+def test_openai_request_shape_and_json_mode(monkeypatch):
+    import httpx
+    seen = {}
+
+    def handler(request):
+        seen["url"] = str(request.url)
+        seen["auth"] = request.headers.get("authorization")
+        seen["body"] = __import__("json").loads(request.content)
+        return httpx.Response(200, json=_ok('{"plugins": []}'))
+
+    _openai(monkeypatch, handler, key="k3y")
+    tools = [{"type": "function", "function": {"name": "t"}}]
+    msg = asyncio.run(llm._post_chat("http://strata:8080", "qwen", [{"role": "user", "content": "x"}],
+                                     tools, "json"))
+    b = seen["body"]
+    assert seen["url"] == "http://strata:8080/v1/chat/completions"
+    assert seen["auth"] == "Bearer k3y"
+    assert b["model"] == "qwen" and b["stream"] is False and b["tools"] == tools
+    assert b["response_format"] == {"type": "json_object"}
+    assert "think" not in b and "options" not in b and "keep_alive" not in b
+    assert msg["content"] == '{"plugins": []}'
+
+
+def test_openai_no_key_no_auth_header_and_no_tools_key(monkeypatch):
+    import httpx
+    seen = {}
+
+    def handler(request):
+        seen["auth"] = request.headers.get("authorization")
+        seen["body"] = __import__("json").loads(request.content)
+        return httpx.Response(200, json=_ok())
+
+    _openai(monkeypatch, handler)
+    asyncio.run(llm._post_chat("http://strata:8080", "m", [], None))
+    assert seen["auth"] is None
+    assert "tools" not in seen["body"] and "response_format" not in seen["body"]
+
+
+def test_openai_tool_call_arguments_become_dict_and_history_roundtrips(monkeypatch):
+    import httpx
+
+    def handler(request):
+        return httpx.Response(200, json=_ok(None, [{
+            "id": "call_1", "type": "function",
+            "function": {"name": "weather", "arguments": '{"city": "Utrecht"}'}}]))
+
+    _openai(monkeypatch, handler)
+    msg = asyncio.run(llm._post_chat("http://strata:8080", "m", [], [{"x": 1}]))
+    call = msg["tool_calls"][0]
+    assert call["function"] == {"name": "weather", "arguments": {"city": "Utrecht"}}
+    assert msg["content"] == ""
+
+
+def test_openai_outgoing_history_uses_json_string_arguments(monkeypatch):
+    """Ollama-shaped history (dict arguments, tool results without ids) must be re-encoded."""
+    import httpx
+    seen = {}
+
+    def handler(request):
+        seen["body"] = __import__("json").loads(request.content)
+        return httpx.Response(200, json=_ok())
+
+    _openai(monkeypatch, handler)
+    history = [
+        {"role": "assistant", "content": "", "tool_calls": [
+            {"function": {"name": "weather", "arguments": {"city": "Utrecht"}}}]},
+        {"role": "tool", "content": "{}"},
+    ]
+    asyncio.run(llm._post_chat("http://strata:8080", "m", history, None))
+    a, t = seen["body"]["messages"]
+    call = a["tool_calls"][0]
+    assert call["type"] == "function" and call["id"]
+    assert call["function"]["arguments"] == '{"city": "Utrecht"}'
+    assert t["tool_call_id"] == call["id"]
+    assert history[0]["tool_calls"][0]["function"]["arguments"] == {"city": "Utrecht"}  # untouched
+
+
+def test_openai_backend_failure_falls_back_to_ollama_backend(monkeypatch):
+    import httpx
+    _backends(monkeypatch, "http://strata:8080|qwen,http://pi:11434|small")
+    calls = []
+
+    def handler(request):
+        calls.append(str(request.url))
+        if "strata" in str(request.url):
+            raise httpx.ConnectError("down")
+        return httpx.Response(200, json={"message": {"role": "assistant", "content": "pi"}})
+
+    _openai(monkeypatch, handler)
+    monkeypatch.setattr(llm.wol, "ensure_awake_async", lambda url: _true())
+    msg = asyncio.run(llm._chat([{"role": "user", "content": "hi"}], None))
+    assert msg["content"] == "pi"
+    assert calls == ["http://strata:8080/v1/chat/completions", "http://pi:11434/api/chat"]
+
+
+async def _true():
+    return True
+
+
+def test_default_is_ollama(monkeypatch):
+    import httpx
+    seen = {}
+
+    def handler(request):
+        seen["url"] = str(request.url)
+        return httpx.Response(200, json={"message": {"content": "ok"}})
+
+    _openai(monkeypatch, handler)
+    monkeypatch.setattr(config, "LLM_OPENAI_URLS", "")
+    asyncio.run(llm._post_chat("http://strata:8080", "m", [], None))
+    assert seen["url"].endswith("/api/chat")

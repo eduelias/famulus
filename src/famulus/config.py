@@ -27,6 +27,17 @@ LLM_BACKSTOP_MAX_CHARS = int(os.environ.get("LLM_BACKSTOP_MAX_CHARS", "24000"))
 #   LLM_BACKENDS=http://192.168.1.50:11434|qwen3:8b,http://localhost:11434|qwen3:4b
 # Leave empty to just use OLLAMA_URL + MODEL_DEFAULT.
 LLM_BACKENDS = os.environ.get("LLM_BACKENDS", "")
+# Backend URLs (exactly as written in LLM_BACKENDS, comma-separated) that speak the OpenAI
+# /v1/chat/completions API instead of Ollama's, e.g. Strata on the GPU box:
+#   LLM_BACKENDS=http://192.168.2.242:8080|qwen4-35b,http://localhost:11434|qwen3:1.7b
+#   LLM_OPENAI_URLS=http://192.168.2.242:8080
+# Empty = every backend is Ollama. LLM_OPENAI_KEY is sent as a bearer token to those backends.
+LLM_OPENAI_URLS = os.environ.get("LLM_OPENAI_URLS", "")
+LLM_OPENAI_KEY = os.environ.get("LLM_OPENAI_KEY", "")
+
+
+def is_openai_backend(url: str) -> bool:
+    return url.rstrip("/") in [u.strip().rstrip("/") for u in LLM_OPENAI_URLS.split(",")]
 
 
 def llm_backends() -> list[tuple[str, str]]:

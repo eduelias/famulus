@@ -82,6 +82,35 @@ Failover is fast: the connect timeout is 5s (`LLM_CONNECT_TIMEOUT`), because a
 *sleeping* host silently drops packets rather than refusing the connection and
 would otherwise stall for the full read timeout.
 
+### Strata (OpenAI-compatible) instead of Ollama
+
+A backend can be a server that speaks OpenAI `/v1/chat/completions`, such as
+Strata (default port 8080). List its URL in `LLM_OPENAI_URLS`; every other
+backend stays Ollama:
+
+```bash
+LLM_BACKENDS=http://192.168.2.242:8080|qwen4-35b-a3b-balanced,http://localhost:11434|qwen3:1.7b
+LLM_OPENAI_URLS=http://192.168.2.242:8080
+LLM_OPENAI_KEY=          # bearer token, if Strata runs with a key
+```
+
+`qwen4-35b-a3b-balanced` is the model id Strata reported on the Medion. Switch
+back by restoring the old `LLM_BACKENDS` and clearing `LLM_OPENAI_URLS`; famulus
+needs a restart either way. Failover and Wake-on-LAN work the same.
+
+Differences from Ollama:
+
+- `LLM_NUM_CTX` and `keep_alive` are not sent. Strata fixes the context size at
+  server start (16384 was enough for the router and tool-call turns) and keeps
+  the model loaded while the server runs.
+- Thinking is switched off with `chat_template_kwargs.enable_thinking=false`.
+  Whether Strata honours that is not verified; `<think>` text in a reply is
+  stripped either way. If Strata rejects the field, remove it in `_post_openai`.
+
+Run the tests against the source in your checkout, not an installed copy: in a
+git worktree a plain `pytest` can import the main checkout's package and fail.
+Use `PYTHONPATH=src python3 -m pytest`.
+
 If the GPU box *sleeps* to save power, let famulus wake it instead of settling
 for the backstop: list the host with its MAC address and famulus sends a
 Wake-on-LAN magic packet before the first request that finds it down, then
