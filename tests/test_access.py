@@ -81,3 +81,12 @@ def test_admin_intent_grant_and_add(acc):
     assert r["action"] == "access" and r["number"] == "31612345678"
 
     assert admin.parse_admin_intent("what's the weather in Dutch cities") is None
+
+
+def test_home_setup_knowledge_is_owner_only(acc):
+    # famulus-home describes the owner's servers and network: never grantable
+    names = ALL | {"home"}
+    assert "home" not in acc.allowed_plugins("31600000002", names)
+    assert acc.user_allowed("31600000002", "home") is False
+    assert "home" in acc.allowed_plugins("31600000001", names)
+    assert acc.set_grants("31600000003", "home and lights") == ["homeassistant"]
