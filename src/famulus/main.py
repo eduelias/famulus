@@ -18,6 +18,8 @@ registry = load_registry()
 histories: dict[str, list[dict]] = {}
 pending: dict[str, llm.PendingAction] = {}
 seen_ids: set[str] = set()
+_turns: set[asyncio.Task] = set()   # running turns; the set keeps them from being collected
+_sender_locks: dict[str, asyncio.Lock] = {}
 lead_intake = leads.LeadIntake()
 
 if not config.WA_APP_SECRET and not config.WA_ALLOW_UNSIGNED:
@@ -65,8 +67,21 @@ async def receive(request: Request):
             names = {c.get("wa_id"): (c.get("profile") or {}).get("name", "")
                      for c in value.get("contacts", []) or []}
             for msg in value.get("messages", []) or []:
-                await _handle(msg, names.get(msg.get("from"), ""))
+                # answer Meta now: a turn takes seconds to minutes, and a webhook that
+                # stays open is counted as failed and redelivered late or not at all
+                task = asyncio.create_task(_in_order(msg, names.get(msg.get("from"), "")))
+                _turns.add(task)
+                task.add_done_callback(_turns.discard)
     return {"status": "ok"}
+
+
+async def _in_order(msg: dict, name: str) -> None:
+    """One sender's messages are handled one at a time, in arrival order."""
+    async with _sender_locks.setdefault(msg.get("from", ""), asyncio.Lock()):
+        try:
+            await _handle(msg, name)
+        except Exception:
+            log.exception("unhandled error in a background turn")
 
 
 def _document_note(msg: dict) -> str:

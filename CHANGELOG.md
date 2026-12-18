@@ -8,6 +8,15 @@ pushing the tag tests, publishes and deploys it to du7 (`deploy/README.md`).
 
 ## [Unreleased]
 
+### Fixed
+
+- The webhook now answers Meta immediately and handles the message in the background, one
+  at a time per sender. A slow model answer no longer counts as a failed delivery.
+
+### Changed
+
+- The `home` domain is reserved for the owner, like `arr`.
+
 ## [0.7.0] - 2026-12-18
 
 ### Added
