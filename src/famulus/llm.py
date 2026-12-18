@@ -10,6 +10,7 @@ owner for confirmation and executes later.
 import asyncio
 import json
 import logging
+import re
 from dataclasses import dataclass
 
 import httpx
@@ -23,6 +24,21 @@ log = logging.getLogger("famulus")
 # last routed primary domain per user, so a conversation stays with its active
 # specialist across short follow-ups (reset on process restart — harmless).
 _last_primary: dict[str, str] = {}
+
+
+# Qwen-family models sometimes write a tool call as plain text (often cut off) when
+# no tools are offered or Ollama's parser misses it; that markup must never reach WhatsApp
+_TOOL_MARKUP = re.compile(r"<tool_call>.*?(?:</tool_call>|\Z)|<function=.*?(?:</function>|\Z)",
+                          re.DOTALL)
+
+
+def _strip_tool_markup(text: str) -> tuple[str, bool]:
+    """(text without textual tool calls, whether any were found)."""
+    cleaned = _TOOL_MARKUP.sub("", text or "").strip()
+    found = cleaned != (text or "").strip()
+    if found:
+        log.warning("stripped a textual tool call from the model's reply")
+    return cleaned, found
 
 
 class NoBackendAvailable(RuntimeError):
@@ -193,7 +209,12 @@ async def _final_answer(history: list[dict], model_override: str, result: dict) 
         "in their language, briefly. Do not offer to do things you cannot do.")})
     msg = await _chat(history, tools=None, model_override=model_override)
     history.append(msg)
-    return msg.get("content") or str(result.get("message", ""))
+    text, tried_tool = _strip_tool_markup(msg.get("content") or "")
+    # a model still trying to call a tool here wraps the result in "let me try X
+    # instead…" that will never happen — the tool's own message is the honest answer
+    if tried_tool or not text:
+        return str(result.get("message", ""))
+    return text
 
 
 async def run_agent(registry: Registry, history: list[dict],
@@ -263,7 +284,7 @@ async def run_agent(registry: Registry, history: list[dict],
         history.append(msg)
         calls = msg.get("tool_calls") or []
         if not calls:
-            return msg.get("content", ""), None
+            return _strip_tool_markup(msg.get("content", ""))[0], None
         for call in calls:
             name = call["function"]["name"]
             args = call["function"]["arguments"]
@@ -301,5 +322,5 @@ async def run_agent(registry: Registry, history: list[dict],
         "you could not verify.")})
     msg = await _chat(history, tools=None, model_override=model_override)
     history.append(msg)
-    return (msg.get("content") or
+    return (_strip_tool_markup(msg.get("content") or "")[0] or
             "I hit my tool-call limit for one message — try narrowing the request."), None

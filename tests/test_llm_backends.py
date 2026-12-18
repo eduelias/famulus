@@ -191,3 +191,37 @@ def test_run_agent_answers_from_gathered_results_when_rounds_run_out(monkeypatch
     assert reply == "Here is what I found so far."
     assert pending is None
     assert len(seen) == llm.MAX_TOOL_ROUNDS + 1 and seen[-1] is None
+
+
+def test_strip_tool_markup_removes_textual_and_truncated_calls():
+    text = ("Lily isn't tagged.\n\n<tool_call>\n<function=photo_search>\n"
+            "<parameter=people>\nLucia\n</par")
+    assert llm._strip_tool_markup(text) == ("Lily isn't tagged.", True)
+    assert llm._strip_tool_markup("plain answer") == ("plain answer", False)
+
+
+def test_final_answer_uses_tool_message_when_model_tries_another_call(monkeypatch):
+    """A 'final' tool result must not come back as 'let me try X instead' plus raw markup."""
+    from famulus.plugins import Registry
+    from famulus.plugins.base import BasePlugin, spec
+
+    class Photos(BasePlugin):
+        name = "photos"
+        tools = [spec("photo_search", "find", {"people": {"type": "string"}}, [])]
+
+        def execute(self, tool, args):
+            return {"sent": 0, "final": True, "message": "Nobody named 'Rian' is tagged."}
+
+    reg = Registry([Photos()])
+    monkeypatch.setattr(config, "ROUTER_ENABLED", False)
+
+    async def fake_chat(messages, tools, model_override="", fmt=""):
+        if tools:
+            return {"role": "assistant", "content": "", "tool_calls": [
+                {"function": {"name": "photo_search", "arguments": {"people": "Rian"}}}]}
+        return {"role": "assistant", "content": (
+            "Let me try Lucia instead.\n<tool_call>\n<function=photo_search>\n<parameter=")}
+
+    monkeypatch.setattr(llm, "_chat", fake_chat)
+    reply, pending = asyncio.run(llm.run_agent(reg, [], "picture of me"))
+    assert reply == "Nobody named 'Rian' is tagged." and pending is None
