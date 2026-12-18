@@ -29,6 +29,7 @@ import httpx
 
 from .. import config, context
 from ..plugins.base import BasePlugin, spec
+from . import family
 
 IMMICH_URL = os.environ.get("IMMICH_URL", "").rstrip("/")
 IMMICH_KEY = os.environ.get("IMMICH_API_KEY", "")
@@ -43,6 +44,10 @@ SENT_CAP = 500
 _sent: dict[str, dict[str, float]] = {}   # user -> {asset_id: sent_at}
 
 ALIAS_FILE = os.path.join(config.DATA_DIR, "photo_aliases.json")
+
+# first-person words that mean the asking user ('a picture of me' / 'foto van mij');
+# the model doesn't know the asker's tagged name and invents one if left to guess
+SELF_WORDS = {"me", "i", "myself", "eu", "mim", "comigo", "ik", "mij", "mezelf"}
 
 
 def _immich(method: str, path: str, **kw):
@@ -115,6 +120,16 @@ def _find_person(name: str) -> dict | None:
     """The single tagged person `name` refers to, or None (unknown OR ambiguous)."""
     c = _candidates(name)
     return c[0] if len(c) == 1 else None
+
+
+def _self_person(user: str) -> dict | None:
+    """The tagged person the asking user is: the first of their configured family
+    names (FAMULUS_FAMILY_NAMES) that resolves to exactly one tagged face."""
+    for name in family.names_of(user):
+        found = _candidates(name)
+        if len(found) == 1:
+            return found[0]
+    return None
 
 
 def _named_people() -> list[dict]:
@@ -251,7 +266,9 @@ class PhotosPlugin(BasePlugin):
              "Search the family photo library and SEND matching photos to the "
              "asking user on WhatsApp. people = family member name(s) or nicknames, "
              "comma-separated — MULTIPLE names means photos where they appear "
-             "TOGETHER ('lily, ben' = both in the same shot). Photos of ONLY the "
+             "TOGETHER ('lily, ben' = both in the same shot). When the user means "
+             "themselves ('me', 'eu', 'ik'), pass the word 'me' — never guess their "
+             "name. Photos of ONLY the "
              "named people are preferred automatically; group shots are sent only "
              "when nothing closer exists. Photos already sent recently are skipped. "
              "query = free-text SCENE search ('beach', 'praia', 'birthday cake') in "
@@ -262,7 +279,8 @@ class PhotosPlugin(BasePlugin):
              "regardless of age. Omit people+query for most recent overall. "
              "count: keep 1 unless the user asks for more.",
              {"people": {"type": "string",
-                         "description": "comma-separated names/nicknames; multiple = together in one photo"},
+                         "description": "comma-separated names/nicknames, or 'me' for the "
+                                        "asking user; multiple = together in one photo"},
               "person": {"type": "string", "description": "single family member (legacy alias)"},
               "query": {"type": "string",
                         "description": "free-text scene/content search, optional. Not for names."},
@@ -354,6 +372,15 @@ class PhotosPlugin(BasePlugin):
 
         persons = []
         for n in names:
+            if _norm(n) in SELF_WORDS:
+                me = _self_person(user)
+                if not me:
+                    return {"sent": 0, "final": True,
+                            "message": "I don't know which tagged person in the photo "
+                                       "library you are. The owner can link your number "
+                                       "to your name (FAMULUS_FAMILY_NAMES)."}
+                persons.append(me)
+                continue
             found = _candidates(n)
             if len(found) > 1:
                 return {"sent": 0, "final": True,

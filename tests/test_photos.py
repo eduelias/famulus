@@ -269,3 +269,19 @@ def test_caption_and_recipient(monkeypatch):
     out = photos.PhotosPlugin().execute("photo_search", {"person": "lily", "query": "baby"})
     assert out["sent"] == 1 and got[0][0] == "31600000001"
     assert got[0][1] == "Lily baby (2020-05-01)"
+
+
+def test_me_resolves_to_the_asking_user(monkeypatch):
+    """'me' is the sender's own tagged face (via FAMULUS_FAMILY_NAMES), never a guessed name."""
+    monkeypatch.setattr("famulus.builtin.family._NAMES",
+                        {"wife": "31600000002", "papa": "31600000001", "ben": "31600000001"})
+    out, sent = _run(monkeypatch, {"people": "me e Lily"}, items=[{"id": "x"}],
+                     faces={"x": ["B", "L"]})
+    assert out["sent"] == 1 and sent and sent[0].startswith("Ben & Lily")
+
+
+def test_me_unknown_sender_is_final(monkeypatch):
+    monkeypatch.setattr("famulus.builtin.family._NAMES", {"wife": "31600000002"})
+    out, sent = _run(monkeypatch, {"people": "mij"})
+    assert out["sent"] == 0 and out["final"] is True and not sent
+    assert "which tagged person" in out["message"]

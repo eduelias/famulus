@@ -16,6 +16,11 @@ for pair in os.environ.get("FAMULUS_FAMILY_NAMES", "").split(","):
         _NAMES[name.strip().lower()] = num.strip()
 
 
+def names_of(number: str) -> list[str]:
+    """Every spoken name configured for this WhatsApp number, in config order."""
+    return [n for n, num in _NAMES.items() if num == number]
+
+
 class FamilyPlugin(BasePlugin):
     name = "family"
     tools = [
