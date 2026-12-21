@@ -88,7 +88,8 @@ def test_unauthorised_requests_never_start_strata(setup, token):
 def test_probe_answers_without_starting(setup):
     base, _g, state, _clock = setup
     with urllib.request.urlopen(base + "/", timeout=5) as r:
-        assert json.loads(r.read()) == {"gate": "ok", "strata_up": False}
+        assert json.loads(r.read()) == {"gate": "ok", "strata_up": False, "inflight": 0,
+                                        "idle_s": 0}
     assert state["events"] == []
 
 

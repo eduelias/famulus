@@ -121,7 +121,9 @@ def make_handler(gate: Gate):
 
         def _proxy(self):
             if self.command == "GET" and self.path in ("/", "/health"):
-                return self._reply(200, json.dumps({"gate": "ok", "strata_up": gate.upstream_up()}).encode())
+                return self._reply(200, json.dumps({
+                    "gate": "ok", "strata_up": gate.upstream_up(), "inflight": gate.inflight,
+                    "idle_s": round(gate.now() - gate.last)}).encode())
             if not authorised(self.headers.get("Authorization", "")):
                 return self._reply(401, b'{"error": "unauthorised"}')
             size = int(self.headers.get("Content-Length") or 0)

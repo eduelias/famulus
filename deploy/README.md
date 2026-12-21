@@ -80,3 +80,21 @@ Setting it up again from scratch: copy `deploy/` to du7 and run, as root,
 gh api -X POST repos/eduelias/famulus/actions/runners/registration-token --jq .token > token
 sudo deploy/provision-du7.sh RUNNER_VERSION RUNNER_SHA256 token
 ```
+
+## Strata idle gate on the Medion
+
+`deploy/medion/strata_idle_gate.py` makes Strata behave like Ollama: it loads on the first
+request and stops after `GATE_IDLE_SECONDS` (600) without one, so the RTX 2080 is free for
+games and other models in between. The first message after an idle stop waits about a
+minute while Strata loads.
+
+- The gate listens on `:8080` (what `LLM_BACKENDS` points at); the `famulus` Strata preset
+  listens on `127.0.0.1:8081` only (`strata launch --preset famulus --access local --port
+  8081 --save-preset famulus`).
+- Only a bearer token whose SHA-256 is `GATE_KEY_SHA256` can start Strata; `GET /` reports
+  `strata_up`, `inflight` and `idle_s` without starting anything (the wake-on-LAN probe).
+- Before starting Strata it unloads Ollama's loaded models. famulus asks Ollama to keep a
+  model `LLM_KEEP_ALIVE` (10m on du7).
+- Started at logon by the scheduled task `StrataFamulus` → `C:\du7sync\strata-gate\run-gate.cmd`
+  (settings as environment variables), log in `C:\du7sync\strata-gate\gate.log`. Old task:
+  `C:\du7sync\StrataFamulus.bak-20261221.xml`.
