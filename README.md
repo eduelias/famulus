@@ -82,6 +82,12 @@ Failover is fast: the connect timeout is 5s (`LLM_CONNECT_TIMEOUT`), because a
 *sleeping* host silently drops packets rather than refusing the connection and
 would otherwise stall for the full read timeout.
 
+The owner can change which backend goes first without a restart, by asking:
+"switch to Ollama", "use the default again", "which model are you on?". The `llm`
+tool (owner-only) only picks among the backends in `LLM_BACKENDS`, by model name,
+`ollama` or `openai`; the others stay behind it as failover. The choice is kept in
+`DATA_DIR/llm_backend.json`.
+
 ### Strata (OpenAI-compatible) instead of Ollama
 
 A backend can be a server that speaks OpenAI `/v1/chat/completions`, such as

@@ -25,7 +25,7 @@ GRANTS_FILE = os.environ.get(
 
 # domains only the owner ever gets — not grantable to anyone else
 OWNER_ONLY = {d.strip() for d in os.environ.get(
-    "OWNER_ONLY_DOMAINS", "shell,users,selfdev").split(",") if d.strip()} | {"arr", "home"}
+    "OWNER_ONLY_DOMAINS", "shell,users,selfdev").split(",") if d.strip()} | {"arr", "home", "llm"}
 
 # natural words → domain (plugin) name, so the owner can say "only Dutch"
 DOMAIN_ALIASES = {

@@ -8,6 +8,14 @@ pushing the tag tests, publishes and deploys it to du7 (`deploy/README.md`).
 
 ## [Unreleased]
 
+### Added
+
+- The owner can switch the LLM backend by asking ("switch to Ollama", "back to the
+  default", "which model are you on?"). The new owner-only `llm` tool moves one of the
+  backends in `LLM_BACKENDS` to the front; the rest stay as failover. It accepts only
+  configured backends, never a URL, and the choice survives a restart
+  (`DATA_DIR/llm_backend.json`).
+
 ## [0.7.1] - 2026-12-18
 
 ### Fixed

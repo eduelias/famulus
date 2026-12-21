@@ -24,6 +24,8 @@ log = logging.getLogger("famulus")
 # last routed primary domain per user, so a conversation stays with its active
 # specialist across short follow-ups (reset on process restart — harmless).
 _last_primary: dict[str, str] = {}
+# (url, model) of the backend that gave the last successful reply, for the owner's status check
+last_answered: tuple[str, str] | None = None
 
 
 # Qwen-family models sometimes write a tool call as plain text (often cut off) when
@@ -138,6 +140,7 @@ async def _chat(messages: list[dict], tools: list[dict] | None,
     preferred model is used where it exists but a host that lacks it (e.g. the
     small always-on backstop) still answers instead of failing the whole turn."""
     errors = []
+    global last_answered
     backends = config.llm_backends()
     size = sum(len(str(m.get("content") or "")) for m in messages)
     # first pass: the preferred model everywhere; second pass: backend defaults
@@ -163,7 +166,9 @@ async def _chat(messages: list[dict], tools: list[dict] | None,
                 log.warning("LLM backend %s is asleep and did not wake — trying next", url)
                 continue
             try:
-                return await _post_chat(url, m, messages, tools, fmt)
+                msg = await _post_chat(url, m, messages, tools, fmt)
+                last_answered = (url, m)
+                return msg
             except httpx.HTTPStatusError as e:
                 if e.response.status_code >= 500:
                     # server-side crash (runner died, GPU OOM): Ollama reloads the model by
@@ -172,7 +177,9 @@ async def _chat(messages: list[dict], tools: list[dict] | None,
                                 url, m, e.response.status_code)
                     await asyncio.sleep(config.LLM_RETRY_DELAY)
                     try:
-                        return await _post_chat(url, m, messages, tools, fmt)
+                        msg = await _post_chat(url, m, messages, tools, fmt)
+                        last_answered = (url, m)
+                        return msg
                     except Exception as e2:
                         e = e2
                 errors.append(f"{url} ({m}): {type(e).__name__}")

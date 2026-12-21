@@ -40,8 +40,8 @@ def is_openai_backend(url: str) -> bool:
     return url.rstrip("/") in [u.strip().rstrip("/") for u in LLM_OPENAI_URLS.split(",")]
 
 
-def llm_backends() -> list[tuple[str, str]]:
-    """[(base_url, model), ...] in priority order."""
+def configured_backends() -> list[tuple[str, str]]:
+    """[(base_url, model), ...] exactly as LLM_BACKENDS lists them."""
     out: list[tuple[str, str]] = []
     for item in LLM_BACKENDS.split(","):
         item = item.strip()
@@ -50,6 +50,43 @@ def llm_backends() -> list[tuple[str, str]]:
         url, _, model = item.partition("|")
         out.append((url.strip().rstrip("/"), model.strip() or MODEL_DEFAULT))
     return out or [(OLLAMA_URL.rstrip("/"), MODEL_DEFAULT)]
+
+
+# The owner's runtime choice of which configured backend goes first (builtin/llmswitch.py).
+# It holds "url|model" of a configured backend; anything else in it is ignored.
+LLM_PREFER_FILE = os.environ.get(
+    "LLM_PREFER_FILE", os.path.join(os.environ.get("DATA_DIR", "/data"), "llm_backend.json"))
+
+
+def preferred_backend() -> str:
+    import json
+    try:
+        with open(LLM_PREFER_FILE) as f:
+            d = json.load(f)
+        return str(d.get("prefer", "")) if isinstance(d, dict) else ""
+    except (OSError, ValueError):
+        return ""
+
+
+def set_preferred_backend(backend: tuple[str, str] | None) -> None:
+    """Put one configured backend first (None = back to the LLM_BACKENDS order)."""
+    import json
+    if backend is not None and backend not in configured_backends():
+        raise ValueError("not a configured backend")
+    os.makedirs(os.path.dirname(LLM_PREFER_FILE), exist_ok=True)
+    tmp = LLM_PREFER_FILE + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump({"prefer": "|".join(backend) if backend else ""}, f)
+    os.replace(tmp, LLM_PREFER_FILE)
+
+
+def llm_backends() -> list[tuple[str, str]]:
+    """[(base_url, model), ...] in priority order: the owner's preferred one first, then
+    the rest in LLM_BACKENDS order, so failover still covers every backend."""
+    out = configured_backends()
+    pref = preferred_backend()
+    first = [b for b in out if "|".join(b) == pref]
+    return first + [b for b in out if b not in first]
 
 # ---- WhatsApp Cloud API ----
 WA_TOKEN = os.environ.get("WA_TOKEN", "")
