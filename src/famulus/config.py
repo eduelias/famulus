@@ -10,6 +10,9 @@ LLM_TIMEOUT = float(os.environ.get("LLM_TIMEOUT", "300"))
 # tool specs alone exceed it (52 tools ≈ 5.6k tokens), so ask for enough to hold
 # the full toolset + bounded history.
 LLM_NUM_CTX = int(os.environ.get("LLM_NUM_CTX", "16384"))
+# How long Ollama keeps a model loaded after a reply (Ollama duration, e.g. "10m"). Shorter
+# frees the GPU sooner for other models and games; the next request then loads it again.
+LLM_KEEP_ALIVE = os.environ.get("LLM_KEEP_ALIVE", "60m")
 # keep this low: a sleeping host drops packets and would otherwise
 # stall the whole failover for the read timeout
 LLM_CONNECT_TIMEOUT = float(os.environ.get("LLM_CONNECT_TIMEOUT", "5"))

@@ -122,7 +122,7 @@ async def _post_chat(url: str, model: str, messages: list[dict],
         r = await client.post(
             f"{url}/api/chat",
             json={"model": model, "messages": messages, "stream": False,
-                  "think": False, "keep_alive": "60m",
+                  "think": False, "keep_alive": config.LLM_KEEP_ALIVE,
                   "options": {"num_ctx": config.LLM_NUM_CTX},
                   **({"tools": tools} if tools else {}),
                   **({"format": fmt} if fmt else {})},

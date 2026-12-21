@@ -8,6 +8,15 @@ pushing the tag tests, publishes and deploys it to du7 (`deploy/README.md`).
 
 ## [Unreleased]
 
+### Added
+
+- `LLM_KEEP_ALIVE` sets how long Ollama keeps a model loaded after a reply (default still
+  `60m`). A shorter value frees the GPU sooner for other models and games.
+- `deploy/medion/strata_idle_gate.py`: a small gate in front of Strata on the GPU box. It
+  starts Strata on the first request (after unloading Ollama's models), passes requests
+  through, and stops Strata after 10 idle minutes, so the card is free when nothing uses it.
+  Only a request with the right bearer token can start it.
+
 ## [0.8.0] - 2026-12-21
 
 ### Added

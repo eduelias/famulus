@@ -432,3 +432,23 @@ def test_history_keeps_the_reply_the_user_was_sent_when_rounds_run_out(monkeypat
     reply, _ = asyncio.run(llm.run_agent(_lookup_registry(), history, "why only one episode?"))
     assert reply == "The search jumped ahead. Let me look."
     assert history[-1] == {"role": "assistant", "content": reply}
+
+
+def test_ollama_keep_alive_comes_from_config(monkeypatch):
+    monkeypatch.setattr(config, "LLM_KEEP_ALIVE", "10m")
+    monkeypatch.setattr(config, "LLM_OPENAI_URLS", "")
+    sent = {}
+
+    class FakeResp:
+        def raise_for_status(self): pass
+        def json(self): return {"message": {"role": "assistant", "content": "ok"}}
+
+    class FakeClient:
+        def __init__(self, **kw): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): pass
+        async def post(self, url, json): sent.update(json); return FakeResp()
+
+    monkeypatch.setattr(llm.httpx, "AsyncClient", FakeClient)
+    asyncio.run(llm._post_chat("http://gpu:11434", "m", [], None))
+    assert sent["keep_alive"] == "10m"
