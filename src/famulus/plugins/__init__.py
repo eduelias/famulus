@@ -137,12 +137,13 @@ def load_registry() -> Registry:
     from ..builtin.llmswitch import LlmSwitchPlugin
     from ..builtin.photos import PhotosPlugin
     from ..builtin.reminders import RemindersPlugin
+    from ..builtin.services import ServicesPlugin
     from ..builtin.users import UsersPlugin
     from ..builtin.weather import WeatherPlugin
     from ..builtin.web import WebPlugin
 
     plugins: list = [WeatherPlugin(), WebPlugin(), UsersPlugin(), RemindersPlugin(),
-                     PhotosPlugin(), FamilyPlugin(), LlmSwitchPlugin()]
+                     PhotosPlugin(), FamilyPlugin(), LlmSwitchPlugin(), ServicesPlugin()]
     for ep in entry_points(group="famulus.plugins"):
         try:
             obj = ep.load()

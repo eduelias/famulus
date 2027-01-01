@@ -131,6 +131,25 @@ async def _post_chat(url: str, model: str, messages: list[dict],
         return r.json()["message"]
 
 
+def _fit_backstop(messages, size, limit):
+    """Share the remaining budget between tool results, preserving small ones first."""
+    if not limit or size <= limit:
+        return messages
+    results = sorted((len(m['content']), i) for i, m in enumerate(messages)
+                     if m.get('role') == 'tool' and isinstance(m.get('content'), str))
+    budget = limit - size + sum(n for n, _ in results)
+    marker = '… [tool result truncated]'
+    fitted = messages.copy()
+    for j, (n, i) in enumerate(results):
+        cap = budget // (len(results) - j)
+        if n > cap:
+            if cap <= len(marker):
+                return None
+            fitted[i] = dict(messages[i], content=messages[i]['content'][:cap-len(marker)] + marker)
+        budget -= min(n, cap)
+    return fitted if budget >= 0 else None
+
+
 async def _chat(messages: list[dict], tools: list[dict] | None,
                 model_override: str = "", fmt: str = "") -> dict:
     """Try each backend in order; return the first successful reply.
@@ -152,7 +171,8 @@ async def _chat(messages: list[dict], tools: list[dict] | None,
             if (url, m) in tried:
                 continue
             tried.add((url, m))
-            if i and config.LLM_BACKSTOP_MAX_CHARS and size > config.LLM_BACKSTOP_MAX_CHARS:
+            request = _fit_backstop(messages, size, config.LLM_BACKSTOP_MAX_CHARS) if i else messages
+            if request is None:
                 # don't hand a research-sized context to the small backstop: it would only
                 # burn LLM_TIMEOUT and fail anyway, delaying the error the owner sees
                 errors.append(f"{url} ({m}): skipped, {size} chars is too large for a backstop")
@@ -166,7 +186,7 @@ async def _chat(messages: list[dict], tools: list[dict] | None,
                 log.warning("LLM backend %s is asleep and did not wake — trying next", url)
                 continue
             try:
-                msg = await _post_chat(url, m, messages, tools, fmt)
+                msg = await _post_chat(url, m, request, tools, fmt)
                 last_answered = (url, m)
                 return msg
             except httpx.HTTPStatusError as e:
@@ -177,7 +197,7 @@ async def _chat(messages: list[dict], tools: list[dict] | None,
                                 url, m, e.response.status_code)
                     await asyncio.sleep(config.LLM_RETRY_DELAY)
                     try:
-                        msg = await _post_chat(url, m, messages, tools, fmt)
+                        msg = await _post_chat(url, m, request, tools, fmt)
                         last_answered = (url, m)
                         return msg
                     except Exception as e2:

@@ -97,4 +97,13 @@ minute while Strata loads.
   model `LLM_KEEP_ALIVE` (10m on du7).
 - Started at logon by the scheduled task `StrataFamulus` → `C:\du7sync\strata-gate\run-gate.cmd`
   (settings as environment variables), log in `C:\du7sync\strata-gate\gate.log`. Old task:
-  `C:\du7sync\StrataFamulus.bak-20261221.xml`.
+  `C:\du7sync\StrataFamulus.bak-20261221.xml`. Set the task's execution time limit to
+  `PT0S` (unlimited); Windows otherwise stops the gate after 72 hours.
+
+## Service dashboard
+
+The host watchdog atomically replaces `~/famulus-stack/data/services.json` after each
+five-minute run. Publish only check names and states, never raw diagnostic text:
+`{"checked": 1798790400, "groups": {"MEDIA": {"plex": "OK", "sonarr": "WAIT"}}}`.
+`checked` is Unix time; `FAIL` means the strike threshold was reached. The owner can
+send `/services` or `du7 status`. After 15 minutes the dashboard reports stale data.

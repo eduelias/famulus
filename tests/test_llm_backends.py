@@ -146,6 +146,29 @@ def test_chat_skips_backstop_for_oversized_requests(monkeypatch):
     assert "skipped" in str(e.value) and "http://pi:11434" in str(e.value)
 
 
+def test_backstop_fits_large_ha_lists_without_losing_small_results(monkeypatch):
+    _backends(monkeypatch, "http://gpu:11434|big,http://pi:11434|small")
+    monkeypatch.setattr(config, "LLM_BACKSTOP_MAX_CHARS", 24000)
+    history = [{"role": "system", "content": "rules"}, {"role": "user", "content": "buttons?"},
+               *({"role": "tool", "content": "x" * n} for n in (5188, 6686, 358, 12000)),
+               {"role": "tool", "content": "offline"}]
+    requests = []
+
+    async def post(url, model, messages, tools, fmt=""):
+        requests.append(messages)
+        if model == "big":
+            raise ConnectionError
+        return {"content": "answered"}
+
+    monkeypatch.setattr(llm, "_post_chat", post)
+    asyncio.run(llm._chat(history, None))
+    primary, fallback = requests
+    assert len(primary[5]["content"]) == len(history[5]["content"]) == 12000
+    assert sum(len(m["content"]) for m in fallback) <= 24000
+    assert fallback[:2] == history[:2] and fallback[-1] == history[-1]
+    assert "truncated" in fallback[5]["content"]
+
+
 def test_chat_backstop_still_used_for_small_requests(monkeypatch):
     _backends(monkeypatch, "http://gpu:11434|big,http://pi:11434|small")
     monkeypatch.setattr(config, "LLM_BACKSTOP_MAX_CHARS", 1000)

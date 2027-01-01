@@ -8,6 +8,16 @@ pushing the tag tests, publishes and deploys it to du7 (`deploy/README.md`).
 
 ## [Unreleased]
 
+### Added
+
+- Owner-only `/services` and `du7 status` show grouped watchdog checks in WhatsApp,
+  even when the model host is asleep. The agent can also call `service_status`.
+
+### Fixed
+
+- Fit large tool results into the fallback model's character budget while preserving
+  the original conversation and full results for the primary model.
+
 ## [0.8.1] - 2026-12-21
 
 ### Added

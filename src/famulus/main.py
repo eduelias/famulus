@@ -7,6 +7,7 @@ import logging
 from fastapi import FastAPI, Request, Response
 
 from . import __version__, admin, chatlog, config, context, leads, llm, wa
+from .builtin.services import STATUS_REQUEST
 from .plugins import load_registry
 
 logging.basicConfig(level=logging.INFO)
@@ -179,6 +180,9 @@ async def _handle(msg: dict, name: str = "") -> None:
     # Deterministic owner fast-path for allowlist + access management — rare,
     # high-value actions the small model fumbles among dozens of tools.
     if config.is_owner(sender):
+        if msg.get("type") == "text" and STATUS_REQUEST.fullmatch(text):
+            await wa.send_text(sender, registry.execute("service_status", {}))
+            return
         intent = admin.parse_admin_intent(text)
         if intent:
             act = intent["action"]
