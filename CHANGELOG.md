@@ -8,6 +8,8 @@ pushing the tag tests, publishes and deploys it to du7 (`deploy/README.md`).
 
 ## [Unreleased]
 
+## [0.9.0] - 2027-01-01
+
 ### Added
 
 - Owner-only `/services` and `du7 status` show grouped watchdog checks in WhatsApp,
@@ -131,7 +133,8 @@ pushing the tag tests, publishes and deploys it to du7 (`deploy/README.md`).
 - A turn that failed mid-way (no LLM backend, or any agent error) left its half-finished
   tool rounds in the conversation history; the whole turn is dropped now.
 
-[Unreleased]: https://github.com/eduelias/famulus/compare/v0.8.1...HEAD
+[Unreleased]: https://github.com/eduelias/famulus/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/eduelias/famulus/compare/v0.8.1...v0.9.0
 [0.8.1]: https://github.com/eduelias/famulus/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/eduelias/famulus/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/eduelias/famulus/compare/v0.7.0...v0.7.1
